@@ -1,8 +1,6 @@
-import { isArrayOf, isNumber } from "deep-guards";
+import { isArrayOf, isNumber, type Guard } from "deep-guards";
 
 import { Vector } from "./index.ts";
-
-import type { Guard } from "deep-guards";
 import type { AnyComponents, Components } from "./types.ts";
 
 export const isAnyComponents = (value: unknown): value is AnyComponents =>

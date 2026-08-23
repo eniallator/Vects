@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { describe, expect, it } from "vitest";
 
 import { Vector } from "./index.ts";
 
@@ -198,5 +198,81 @@ describe("Vector", () => {
     const v = Vector.create(1, 2, 3);
     expect([...v]).toEqual([1, 2, 3]);
     expect(Object.prototype.toString.call(v)).toBe("[object Vector<3>]");
+  });
+
+  it("create() should throw when given no components", () => {
+    const createWithNoArgs = (): Vector =>
+      (Vector.create as unknown as () => Vector)();
+    expect(() => createWithNoArgs()).toThrow("Unknown vector components []");
+  });
+
+  it("add() should throw when given a mismatched-size vector", () => {
+    const mismatched = Vector.create(1, 2, 3) as unknown as Vector<2>;
+    expect(() => Vector.create(1, 2).add(mismatched)).toThrow();
+  });
+
+  it("setHead() should accept another vector's components", () => {
+    const v = Vector.create(1, 2, 3);
+    v.setHead(Vector.create(4, 5, 6));
+    expect(v.toArray()).toEqual([4, 5, 6]);
+  });
+
+  it("setHead() should throw when given a mismatched-size vector", () => {
+    const v = Vector.create(1, 2, 3);
+    const mismatched = Vector.create(1, 2) as unknown as Vector<3>;
+    expect(() => v.setHead(mismatched)).toThrow();
+  });
+
+  it("getAngle() should throw for a non-2D vector", () => {
+    const v = Vector.create(1, 2, 3) as unknown as Vector<2>;
+    expect(() => v.getAngle()).toThrow();
+  });
+
+  it("setAngle() should throw for a non-2D vector", () => {
+    const v = Vector.create(1, 2, 3) as unknown as Vector<2>;
+    expect(() => v.setAngle(0)).toThrow();
+  });
+
+  it("rotate() should throw for a non-2D vector", () => {
+    const v = Vector.create(1, 2, 3) as unknown as Vector<2>;
+    expect(() => v.rotate(Vector.create(0, 0), 1)).toThrow();
+  });
+
+  it("rotate() should throw when given a mismatched-size pivot", () => {
+    const v = Vector.create(1, 2);
+    const pivot = Vector.create(0, 0, 0) as unknown as Vector<2>;
+    expect(() => v.rotate(pivot, 1)).toThrow();
+  });
+
+  it("crossProduct() should throw for a non-3D vector", () => {
+    const v = Vector.create(1, 2) as unknown as Vector<3>;
+    expect(() => v.crossProduct(Vector.create(0, 1, 0))).toThrow();
+  });
+
+  it("crossProduct() should throw when given a mismatched-size vector", () => {
+    const v = Vector.create(1, 0, 0);
+    const other = Vector.create(1, 2) as unknown as Vector<3>;
+    expect(() => v.crossProduct(other)).toThrow();
+  });
+
+  it("y(), z(), w() should throw when the vector is too small", () => {
+    expect(() => (Vector.create(1) as unknown as Vector<2>).y()).toThrow();
+    expect(() => (Vector.create(1, 2) as unknown as Vector<3>).z()).toThrow();
+    expect(() =>
+      (Vector.create(1, 2, 3) as unknown as Vector<4>).w()
+    ).toThrow();
+  });
+
+  it("valueOf() should throw when the index is out of bounds", () => {
+    expect(() => Vector.create(1, 2).valueOf(5)).toThrow();
+  });
+
+  it("reduce() should work without an initial value", () => {
+    expect(Vector.create(1, 2, 3).reduce((a, b) => a + b)).toBe(6);
+  });
+
+  it("concat() should concatenate two vectors' components", () => {
+    const v = Vector.create(1, 2).concat(Vector.create(3, 4));
+    expect(v.toArray()).toEqual([1, 2, 3, 4]);
   });
 });
