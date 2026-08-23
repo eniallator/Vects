@@ -7,22 +7,24 @@ import {
   raise,
 } from "niall-utils";
 
-import {
-  incompatibleOperation,
-  incompatibleVector,
-  outOfBounds,
-} from "./error.ts";
-import {
-  isAnyComponents,
-  isSameSize,
-  isSize,
-  toAnyComponents,
-} from "./helpers.ts";
+import { Matrix } from "../Matrix/index.ts";
+import type { AnyRows } from "../Matrix/types.ts";
+import { incompatibleOperation, outOfBounds } from "../tensor/error.ts";
 import type {
   AddOpts,
   AnyComponents,
   Components,
   MinSize,
+} from "../tensor/types.ts";
+import { incompatibleVector } from "./error.ts";
+import {
+  isAnyComponents,
+  isSameSize,
+  isSize,
+  resolveVectorAccessor,
+  toAnyComponents,
+} from "./helpers.ts";
+import type {
   VectorArg,
   VectorCallback,
   VectorReduceCallback,
@@ -36,14 +38,7 @@ export class Vector<N extends number | undefined = undefined> {
   }
 
   private argAccessor(arg: VectorArg<N>): (i: number) => number {
-    if (isNumber(arg)) {
-      return () => arg;
-    } else {
-      const argCmps = toAnyComponents(arg.cmps);
-      return isSameSize(this, arg)
-        ? i => argCmps[i] as number
-        : raise(incompatibleVector(argCmps.length));
-    }
+    return resolveVectorAccessor(toAnyComponents(this.cmps).length, arg);
   }
 
   private applyOperation(
@@ -133,7 +128,7 @@ export class Vector<N extends number | undefined = undefined> {
    * @returns {Vector<N>} Random normalised vector.
    */
   static randomNormalised<N extends number>(size: N): Vector<N> {
-    const cmps = [...new Array<undefined>(size)].map(() => Math.random() - 0.5);
+    const cmps = Array.from({ length: size }, () => Math.random() - 0.5);
     const magnitude = Math.hypot(...cmps);
     return new Vector(cmps.map(cmp => cmp / magnitude) as Components<N>);
   }
@@ -727,6 +722,45 @@ export class Vector<N extends number | undefined = undefined> {
     const dimAt = this.argAccessor(dimensions);
     const posAt = this.argAccessor(positions);
     return cmps.every((cmp, i) => cmp >= posAt(i) && cmp < posAt(i) + dimAt(i));
+  }
+
+  /**
+   * Transforms this vector by a matrix, treating it as a row vector (v * M)
+   * @param {Matrix<N, O>} matrix Matrix to transform by
+   * @returns {Vector<O>} The transformed vector
+   */
+  transform<O extends number | undefined>(matrix: Matrix<N, O>): Vector<O> {
+    const cmps = toAnyComponents(this.cmps);
+    const cols = matrix.columnSize();
+    const result = Array.from({ length: cols }, (_, j) =>
+      cmps.reduce((acc, cmp, i) => acc + cmp * matrix.valueOf(i, j), 0)
+    ) as AnyComponents;
+    return Vector.create(...result) as unknown as Vector<O>;
+  }
+
+  /**
+   * Computes the outer product of this vector and another
+   * @param {Vector<M>} other Vector to compute the outer product with
+   * @returns {Matrix<N, M>} The resulting outer product matrix
+   */
+  outer<M extends number | undefined>(other: Vector<M>): Matrix<N, M> {
+    const cmps = toAnyComponents(this.cmps);
+    const otherCmps = other.toArray() as AnyComponents;
+    const rows = cmps.map(a => otherCmps.map(b => a * b)) as AnyRows<undefined>;
+    return Matrix.create(...rows) as unknown as Matrix<N, M>;
+  }
+
+  /**
+   * Converts this vector into a single-row or single-column matrix
+   * @param {("row"|"column")} orientation Whether to lay the vector out as a row or column
+   * @returns {(Matrix<1, N>|Matrix<N, 1>)} The created matrix
+   */
+  toMatrix(orientation?: "row"): Matrix<1, N>;
+  toMatrix(orientation: "column"): Matrix<N, 1>;
+  toMatrix(orientation: "row" | "column" = "row"): Matrix<1, N> | Matrix<N, 1> {
+    return orientation === "row"
+      ? Matrix.fromVector(this, "row")
+      : Matrix.fromVector(this, "column");
   }
 
   [Symbol.isConcatSpreadable] = true;

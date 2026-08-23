@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { Matrix } from "../Matrix/index.ts";
 import { Vector } from "./index.ts";
 
 describe("Vector", () => {
@@ -274,5 +275,31 @@ describe("Vector", () => {
   it("concat() should concatenate two vectors' components", () => {
     const v = Vector.create(1, 2).concat(Vector.create(3, 4));
     expect(v.toArray()).toEqual([1, 2, 3, 4]);
+  });
+
+  it("transform() should apply a matrix as a row-vector product", () => {
+    const m = Matrix.create([1, 0, 1], [0, 1, 1]);
+    const result = Vector.create(2, 3).transform(m);
+    expect(result.toArray()).toEqual([2, 3, 5]);
+  });
+
+  it("outer() should compute the outer product with another vector", () => {
+    const m = Vector.create(1, 2).outer(Vector.create(3, 4, 5));
+    expect(m.toArray()).toEqual([
+      [3, 4, 5],
+      [6, 8, 10],
+    ]);
+  });
+
+  it("toMatrix() should build a row matrix by default", () => {
+    expect(Vector.create(1, 2, 3).toMatrix().toArray()).toEqual([[1, 2, 3]]);
+  });
+
+  it("toMatrix() should build a column matrix when asked", () => {
+    expect(Vector.create(1, 2, 3).toMatrix("column").toArray()).toEqual([
+      [1],
+      [2],
+      [3],
+    ]);
   });
 });
