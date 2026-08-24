@@ -87,7 +87,7 @@ describe("Matrix", () => {
   });
 
   it("fromRows() should build a matrix from row vectors", () => {
-    const m = Matrix.fromRows<2, 2>(Vector.create(1, 2), Vector.create(3, 4));
+    const m = Matrix.fromRows(Vector.create(1, 2), Vector.create(3, 4));
     expect(m.toArray()).toEqual([
       [1, 2],
       [3, 4],
@@ -95,10 +95,7 @@ describe("Matrix", () => {
   });
 
   it("fromColumns() should build a matrix from column vectors", () => {
-    const m = Matrix.fromColumns<2, 2>(
-      Vector.create(1, 3),
-      Vector.create(2, 4)
-    );
+    const m = Matrix.fromColumns(Vector.create(1, 3), Vector.create(2, 4));
     expect(m.toArray()).toEqual([
       [1, 2],
       [3, 4],
@@ -106,7 +103,7 @@ describe("Matrix", () => {
   });
 
   it("fromColumns() should handle zero columns", () => {
-    expect(Matrix.fromColumns<2, 0>().toArray()).toEqual([]);
+    expect(Matrix.fromColumns().toArray()).toEqual([]);
   });
 
   it("fromVector() should build a row matrix by default", () => {

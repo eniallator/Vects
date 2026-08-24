@@ -1,5 +1,5 @@
 import { isNumber } from "deep-guards";
-import { clamp, positiveMod, raise, type FillTuple } from "niall-utils";
+import { clamp, positiveMod, raise } from "niall-utils";
 
 import { outOfBounds } from "../tensor/error.ts";
 import type {
@@ -200,11 +200,15 @@ export class Matrix<
    * @param {...Vector<C>} rows Vectors to use as this matrix's rows
    * @returns {Matrix<R, C>} The created matrix
    */
-  static fromRows<R extends number, C extends number>(
-    ...rows: FillTuple<Vector<C>, R>
-  ): Matrix<R, C> {
-    const raw = (rows as Vector<C>[]).map(row => row.toArray());
-    return new Matrix(raw as MatrixComponents<R, C>);
+  static fromRows<const V extends readonly Vector<any>[]>(
+    ...rows: V
+  ): Matrix<V["length"], V extends readonly Vector<infer C>[] ? C : never> {
+    return new Matrix(
+      rows.map(row => row.toArray()) as MatrixComponents<
+        V["length"],
+        V extends readonly Vector<infer C>[] ? C : never
+      >
+    );
   }
 
   /**
@@ -212,17 +216,19 @@ export class Matrix<
    * @param {...Vector<R>} cols Vectors to use as this matrix's columns
    * @returns {Matrix<R, C>} The created matrix
    */
-  static fromColumns<R extends number, C extends number>(
-    ...cols: FillTuple<Vector<R>, C>
-  ): Matrix<R, C> {
-    const colArrays = (cols as Vector<R>[]).map(
-      col => col.toArray() as AnyComponents
-    );
-    const rowCount = colArrays[0]?.length ?? 0;
-    const raw = Array.from({ length: rowCount }, (_, r) =>
+  static fromColumns<const V extends readonly Vector<any>[]>(
+    ...cols: V
+  ): Matrix<V extends readonly Vector<infer R>[] ? R : never, V["length"]> {
+    const colArrays = cols.map(col => col.toArray());
+    const raw = Array.from({ length: colArrays[0]?.length ?? 0 }, (_, r) =>
       colArrays.map(col => col[r])
     );
-    return new Matrix(raw as MatrixComponents<R, C>);
+    return new Matrix(
+      raw as MatrixComponents<
+        V extends readonly Vector<infer R>[] ? R : never,
+        V["length"]
+      >
+    );
   }
 
   /**
