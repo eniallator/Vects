@@ -71,7 +71,8 @@ Tests are written using Vitest. Please ensure all tests pass before submitting a
 pnpm typecheck
 ```
 
-Verify there are no TypeScript compilation errors (tests are allowed).
+Verify there are no TypeScript compilation errors, checking both source (`tsconfig.json`) and test files
+(`tsconfig.test.json`).
 
 ### Linting
 
@@ -106,10 +107,15 @@ pnpm findissues
 
 The project is organized into logical modules:
 
-- **`src/Vector/index.ts`** - The main vector class
-- **`src/Vector/helpers.ts`** - Various helper methods
-- **`src/Vector/error.ts`** - Custom error classes
-- **`src/Vector/types.ts`** - Custom types
+- **`src/Vector/`** - The `Vector<N>` class (`index.ts`), its helpers, error classes, and types
+- **`src/Matrix/`** - The `Matrix<R, C>` class, mirroring `Vector`'s module layout
+- **`src/tensor/`** - Dimension/tuple type machinery and error factories shared by both `Vector` and
+  `Matrix` (`TensorArg`, `Components`, `MinSize`/`MaxSize`, `AddOpts`, `incompatibleOperation`,
+  `outOfBounds`) — not conceptually tied to either class specifically
+
+`Vector` and `Matrix` interoperate directly (`Vector.transform`/`outer`/`toMatrix`,
+`Matrix.transform`/`fromVector`), so the two modules import from each other; this is expected, not a
+circular-dependency bug.
 
 ### Writing Code
 
@@ -125,7 +131,9 @@ Follow these guidelines when contributing:
 
 - **Write tests** for any new functionality or bug fixes
 - **Update existing tests** if you change behavior
-- **Keep test coverage high** — aim for comprehensive coverage of guard functions
+- **100% coverage is enforced** — statements, branches, functions, and lines, evaluated per file (see
+  `vitest.config.js`). A new file needs full coverage on its own, not just in aggregate; this includes error
+  paths reachable only by bypassing compile-time type gates (e.g. via a cast)
 - Test files follow the pattern `*.test.ts` and use Vitest syntax
 
 Example test structure:

@@ -2,7 +2,12 @@ import { isNumber } from "deep-guards";
 import { clamp, positiveMod, raise, type FillTuple } from "niall-utils";
 
 import { outOfBounds } from "../tensor/error.ts";
-import type { AddOpts, AnyComponents, Components } from "../tensor/types.ts";
+import type {
+  AddOpts,
+  AnyComponents,
+  Components,
+  MaxSize,
+} from "../tensor/types.ts";
 import { resolveVectorAccessor } from "../Vector/helpers.ts";
 import { Vector } from "../Vector/index.ts";
 import type { VectorArg } from "../Vector/types.ts";
@@ -18,14 +23,16 @@ import type {
   MatrixCallback,
   MatrixComponents,
   MatrixReduceCallback,
-  SquareMaxSize,
 } from "./types.ts";
 
 const SQUARE_OP_CAP = 4;
 type CapSquareOp<
   R extends number | undefined,
   C extends number | undefined,
-> = SquareMaxSize<R, C, typeof SQUARE_OP_CAP>;
+> = MaxSize<
+  typeof SQUARE_OP_CAP,
+  R extends C ? (C extends R ? R : never) : never
+>;
 
 export class Matrix<
   R extends number | undefined = undefined,

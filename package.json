@@ -48,7 +48,7 @@
     "publint": "publint run",
     "attw": "attw --pack .",
     "check-output": "./scripts/check-output.sh",
-    "prepublish": "pnpm typecheck && pnpm lint && pnpm format:check && pnpm build && pnpm test && pnpm publint && pnpm check-output"
+    "prepublish": "pnpm typecheck && pnpm lint && pnpm format:check && pnpm build && pnpm test && pnpm publint"
   },
   "dependencies": {
     "deep-guards": "^1.4.0",

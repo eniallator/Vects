@@ -1,6 +1,6 @@
 import type { FillTuple } from "niall-utils";
 
-import type { Components, MaxSize, TensorArg } from "../tensor/types.ts";
+import type { Components, TensorArg } from "../tensor/types.ts";
 import type { Vector } from "../Vector/index.ts";
 
 export type AnyRows<C extends number | undefined> = [
@@ -34,14 +34,3 @@ export type MatrixReduceCallback<R, A extends number[][] = number[][]> = (
   col: number,
   matrix: A
 ) => R;
-
-export type Square<
-  R extends number | undefined,
-  C extends number | undefined,
-> = R extends C ? (C extends R ? R : never) : never;
-
-export type SquareMaxSize<
-  R extends number | undefined,
-  C extends number | undefined,
-  Cap extends number,
-> = MaxSize<Cap, Square<R, C>>;
