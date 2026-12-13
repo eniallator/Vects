@@ -107,11 +107,19 @@ pnpm findissues
 
 The project is organized into logical modules:
 
-- **`src/Vector/`** - The `Vector<N>` class (`index.ts`), its helpers, error classes, and types
-- **`src/Matrix/`** - The `Matrix<R, C>` class, mirroring `Vector`'s module layout
-- **`src/tensor/`** - Dimension/tuple type machinery and error factories shared by both `Vector` and
-  `Matrix` (`TensorArg`, `Components`, `MinSize`/`MaxSize`, `AddOpts`, `incompatibleOperation`,
-  `outOfBounds`) — not conceptually tied to either class specifically
+The package has no root export. It has two subpath entry points, `vectyped/classes` and
+`vectyped/functional`, each with its own folder under `src/`:
+
+- **`src/classes/`** - The class-based API (`vectyped/classes`)
+  - **`Vector/`** - The `Vector<N>` class (`index.ts`), its helpers, error classes, and types
+  - **`Matrix/`** - The `Matrix<R, C>` class, mirroring `Vector`'s module layout
+  - **`tensor/`** - Dimension/tuple type machinery and error factories shared by both `Vector` and
+    `Matrix` (`TensorArg`, `Components`, `MinSize`/`MaxSize`, `AddOpts`, `incompatibleOperation`,
+    `outOfBounds`) — not conceptually tied to either class specifically
+- **`src/functional/`** - The functional, pipeable API over plain numeric arrays
+  (`vectyped/functional`). `numericArray.ts` holds the `NumericArray` type and guard plus the helpers
+  that keep an array's type through an operation, and `ops.ts` holds the shared pipeable operation
+  shapes (e.g. `elementwise`)
 
 `Vector` and `Matrix` interoperate directly (`Vector.transform`/`outer`/`toMatrix`,
 `Matrix.transform`/`fromVector`), so the two modules import from each other; this is expected, not a

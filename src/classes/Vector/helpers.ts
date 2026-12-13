@@ -1,9 +1,10 @@
 import { isAnyArray, isArrayOf, isNumber, type Guard } from "deep-guards";
 import { raise } from "niall-utils";
 
+import type { NumericArg } from "../../functional/numericArray.ts";
 import { Matrix } from "../Matrix/index.ts";
 import type { AnyRows } from "../Matrix/types.ts";
-import type { AnyComponents, Components } from "../tensor/types.ts";
+import type { AnyComponents } from "../tensor/types.ts";
 import { incompatibleVector } from "./error.ts";
 import { Vector } from "./index.ts";
 import type { VectorArg } from "./types.ts";
@@ -20,18 +21,15 @@ export const isVector =
   (value: unknown): value is Vector<N> =>
     isAnyVector(value) && (size === undefined || value.size() === size);
 
-export const isSize =
-  <const N extends number>(size: N) =>
-  (components: AnyComponents): components is Components<N> =>
-    components.length === size;
-
-export const isSameSize = <
-  A extends number | undefined,
-  B extends number | undefined,
->(
-  a: Vector<A>,
-  b: Vector<B>
-): boolean => a.size() === b.size();
+/** Turns an argument of any accepted kind into what the functional operations take. */
+export const toNumericArg = <N extends number | undefined>(
+  size: number,
+  arg: VectorArg<N>
+): NumericArg => {
+  if (isNumber(arg)) return arg;
+  const argAt = resolveVectorAccessor(size, arg);
+  return Array.from({ length: size }, (_, i) => argAt(i));
+};
 
 export const resolveVectorAccessor = <N extends number | undefined>(
   size: number,

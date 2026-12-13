@@ -1,12 +1,10 @@
 import { describe, expect, it } from "vitest";
 
-import { Vector } from "../Vector/index.ts";
 import {
   isAnyMatrix,
   isAnyRows,
   isMatrix,
   isSameShape,
-  resolveMatrixAccessor,
   toMatrixComponents,
 } from "./helpers.ts";
 import { Matrix } from "./index.ts";
@@ -94,62 +92,5 @@ describe("isSameShape", () => {
     expect(
       isSameShape(Matrix.create([1, 2], [3, 4]), Matrix.create([1, 2, 3]))
     ).toBe(false);
-  });
-});
-
-describe("resolveMatrixAccessor", () => {
-  it("resolves a number arg to a constant accessor", () => {
-    const at = resolveMatrixAccessor(2, 2, 5);
-    expect(at(0, 0)).toBe(5);
-    expect(at(1, 1)).toBe(5);
-  });
-
-  it("resolves a same-shape Matrix arg cell-by-cell", () => {
-    const at = resolveMatrixAccessor(2, 2, Matrix.create([1, 2], [3, 4]));
-    expect(at(0, 1)).toBe(2);
-    expect(at(1, 0)).toBe(3);
-  });
-
-  it("throws when given a mismatched-shape Matrix arg", () => {
-    expect(() =>
-      resolveMatrixAccessor(2, 2, Matrix.create([1, 2, 3]))
-    ).toThrow();
-  });
-
-  it("resolves a Vector<colSize> arg as a row-broadcast", () => {
-    const at = resolveMatrixAccessor(2, 3, Vector.create(10, 20, 30));
-    expect(at(0, 0)).toBe(10);
-    expect(at(1, 2)).toBe(30);
-  });
-
-  it("resolves a Vector<rowSize> arg as a column-broadcast when it doesn't match colSize", () => {
-    const at = resolveMatrixAccessor(2, 3, Vector.create(10, 20));
-    expect(at(0, 0)).toBe(10);
-    expect(at(1, 2)).toBe(20);
-  });
-
-  it("resolves a raw matrix-tuple arg cell-by-cell", () => {
-    const at = resolveMatrixAccessor(2, 2, [
-      [1, 2],
-      [3, 4],
-    ]);
-    expect(at(0, 1)).toBe(2);
-    expect(at(1, 0)).toBe(3);
-  });
-
-  it("throws when given a mismatched-shape raw matrix tuple", () => {
-    expect(() => resolveMatrixAccessor(2, 2, [[1, 2, 3]])).toThrow();
-  });
-
-  it("resolves a raw colSize-length tuple as a row-broadcast", () => {
-    const at = resolveMatrixAccessor(2, 3, [10, 20, 30]);
-    expect(at(0, 0)).toBe(10);
-    expect(at(1, 2)).toBe(30);
-  });
-
-  it("resolves a raw rowSize-length tuple as a column-broadcast when it doesn't match colSize", () => {
-    const at = resolveMatrixAccessor(2, 3, [10, 20]);
-    expect(at(0, 0)).toBe(10);
-    expect(at(1, 2)).toBe(20);
   });
 });

@@ -3,6 +3,7 @@ bundle.js
 dist
 .pnpm-store
 coverage
+.claude/lib-docs
 
 .devcontainer/devcontainer-lock.json
 .devcontainer/devcontainer.json

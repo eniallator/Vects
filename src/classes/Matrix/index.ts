@@ -1,22 +1,14 @@
 import { isNumber } from "deep-guards";
-import { clamp, positiveMod, raise } from "niall-utils";
+import { raise } from "niall-utils";
 
-import { outOfBounds } from "../tensor/error.ts";
-import type {
-  AddOpts,
-  AnyComponents,
-  Components,
-  MaxSize,
-} from "../tensor/types.ts";
-import { resolveVectorAccessor } from "../Vector/helpers.ts";
+import * as matrix from "../../functional/matrix.ts";
+import type { MatrixArg as OperandArg } from "../../functional/numericMatrix.ts";
+import type { MatrixElementwiseOp } from "../../functional/ops.ts";
+import type { AddOpts, AnyComponents, MaxSize } from "../tensor/types.ts";
+import { toNumericArg } from "../Vector/helpers.ts";
 import { Vector } from "../Vector/index.ts";
 import type { VectorArg } from "../Vector/types.ts";
-import { incompatibleMatrix, singularMatrix } from "./error.ts";
-import {
-  isAnyRows,
-  resolveMatrixAccessor,
-  toMatrixComponents,
-} from "./helpers.ts";
+import { isAnyRows, toMatrixComponents } from "./helpers.ts";
 import type {
   AnyRows,
   MatrixArg,
@@ -25,12 +17,11 @@ import type {
   MatrixReduceCallback,
 } from "./types.ts";
 
-const SQUARE_OP_CAP = 4;
 type CapSquareOp<
   R extends number | undefined,
   C extends number | undefined,
 > = MaxSize<
-  typeof SQUARE_OP_CAP,
+  typeof matrix.SQUARE_OP_CAP,
   R extends C ? (C extends R ? R : never) : never
 >;
 
@@ -44,39 +35,26 @@ export class Matrix<
     this.rows = rows;
   }
 
-  private static determinantOf(rows: number[][]): number {
-    const n = rows.length;
-    if (n === 0) return 1;
-    if (n === 1) return (rows[0] as number[])[0] as number;
-    if (n === 2) {
-      const [[a, b], [c, d]] = rows as [number[], number[]];
-      return (a as number) * (d as number) - (b as number) * (c as number);
-    }
-    return (rows[0] as number[]).reduce((acc, value, col) => {
-      const minor = rows.slice(1).map(row => row.filter((_, c) => c !== col));
-      const sign = col % 2 === 0 ? 1 : -1;
-      return acc + sign * value * Matrix.determinantOf(minor);
-    }, 0);
+  /** Turns an argument of any accepted kind into what the functional operations take. */
+  private operand(arg: MatrixArg<R, C>): OperandArg {
+    return arg instanceof Matrix || arg instanceof Vector ? arg.toArray() : arg;
   }
 
-  private argAccessor(
-    arg: MatrixArg<R, C>
-  ): (row: number, col: number) => number {
-    const rows = toMatrixComponents(this.rows);
-    return resolveMatrixAccessor(rows.length, rows[0].length, arg);
+  private assign(rows: AnyRows<undefined>): this {
+    this.rows = rows as MatrixComponents<R, C>;
+    return this;
   }
 
   private applyOperation(
-    operation: (cmp: number, arg: number) => number,
+    operation: MatrixElementwiseOp,
     args: MatrixArg<R, C>[]
   ): this {
-    this.rows = args.reduce((rows, arg) => {
-      const argAt = this.argAccessor(arg);
-      return rows.map((row, r) =>
-        row.map((cmp, c) => operation(cmp, argAt(r, c)))
-      ) as AnyRows<C>;
-    }, toMatrixComponents(this.rows)) as MatrixComponents<R, C>;
-    return this;
+    return this.assign(
+      args.reduce<AnyRows<undefined>>(
+        (rows, arg) => operation(rows, this.operand(arg)),
+        toMatrixComponents(this.rows)
+      )
+    );
   }
 
   /**
@@ -103,11 +81,7 @@ export class Matrix<
     cols: C,
     value: number
   ): Matrix<R, C> {
-    return new Matrix(
-      Array.from({ length: rows }, () =>
-        Array.from({ length: cols }, () => value)
-      ) as MatrixComponents<R, C>
-    );
+    return new Matrix(matrix.fill(rows, cols, value) as MatrixComponents<R, C>);
   }
 
   /**
@@ -120,11 +94,7 @@ export class Matrix<
     rows: R,
     cols: C
   ): Matrix<R, C> {
-    return new Matrix(
-      Array.from({ length: rows }, () =>
-        Array.from({ length: cols }, () => 0)
-      ) as MatrixComponents<R, C>
-    );
+    return new Matrix(matrix.zero(rows, cols) as MatrixComponents<R, C>);
   }
 
   /**
@@ -137,11 +107,7 @@ export class Matrix<
     rows: R,
     cols: C
   ): Matrix<R, C> {
-    return new Matrix(
-      Array.from({ length: rows }, () =>
-        Array.from({ length: cols }, () => 1)
-      ) as MatrixComponents<R, C>
-    );
+    return new Matrix(matrix.one(rows, cols) as MatrixComponents<R, C>);
   }
 
   /**
@@ -150,11 +116,7 @@ export class Matrix<
    * @returns {Matrix<N, N>} The identity matrix
    */
   static identity<N extends number>(size: N): Matrix<N, N> {
-    return new Matrix(
-      Array.from({ length: size }, (_, r) =>
-        Array.from({ length: size }, (_, c) => (r === c ? 1 : 0))
-      ) as MatrixComponents<N, N>
-    );
+    return new Matrix(matrix.identity(size) as MatrixComponents<N, N>);
   }
 
   /**
@@ -167,15 +129,8 @@ export class Matrix<
     rows: R,
     cols: C
   ): Matrix<R, C> {
-    const raw = Array.from({ length: rows }, () =>
-      Array.from({ length: cols }, () => Math.random() - 0.5)
-    );
-    const frobeniusNorm = Math.hypot(...raw.flat());
     return new Matrix(
-      raw.map(row => row.map(cmp => cmp / frobeniusNorm)) as MatrixComponents<
-        R,
-        C
-      >
+      matrix.randomNormalised(rows, cols) as MatrixComponents<R, C>
     );
   }
 
@@ -219,10 +174,7 @@ export class Matrix<
   static fromColumns<const V extends readonly Vector<any>[]>(
     ...cols: V
   ): Matrix<V extends readonly Vector<infer R>[] ? R : never, V["length"]> {
-    const colArrays = cols.map(col => col.toArray());
-    const raw = Array.from({ length: colArrays[0]?.length ?? 0 }, (_, r) =>
-      colArrays.map(col => col[r])
-    );
+    const raw = matrix.transpose(cols.map(col => col.toArray()));
     return new Matrix(
       raw as MatrixComponents<
         V extends readonly Vector<infer R>[] ? R : never,
@@ -251,8 +203,12 @@ export class Matrix<
   ): Matrix<1, N> | Matrix<N, 1> {
     const cmps = vector.toArray() as AnyComponents;
     return orientation === "row"
-      ? new Matrix<1, N>([cmps] as MatrixComponents<1, N>)
-      : new Matrix<N, 1>(cmps.map(cmp => [cmp]) as MatrixComponents<N, 1>);
+      ? new Matrix<1, N>(
+          matrix.fromVector(cmps, "row") as MatrixComponents<1, N>
+        )
+      : new Matrix<N, 1>(
+          matrix.fromVector(cmps, "column") as MatrixComponents<N, 1>
+        );
   }
 
   /**
@@ -269,18 +225,12 @@ export class Matrix<
     axis2: number,
     angle: number
   ): Matrix<N, N> {
-    const cos = Math.cos(angle);
-    const sin = Math.sin(angle);
-    const rows = Array.from({ length: size }, (_, r) =>
-      Array.from({ length: size }, (_, c) => {
-        if (r === axis1 && c === axis1) return cos;
-        if (r === axis1 && c === axis2) return -sin;
-        if (r === axis2 && c === axis1) return sin;
-        if (r === axis2 && c === axis2) return cos;
-        return r === c ? 1 : 0;
-      })
+    return new Matrix(
+      matrix.rotationInPlane(size, axis1, axis2, angle) as MatrixComponents<
+        N,
+        N
+      >
     );
-    return new Matrix(rows as MatrixComponents<N, N>);
   }
 
   /**
@@ -289,12 +239,7 @@ export class Matrix<
    * @returns {Matrix<2, 2>} The rotation matrix
    */
   static rotation2D(angle: number): Matrix<2, 2> {
-    const cos = Math.cos(angle);
-    const sin = Math.sin(angle);
-    return new Matrix([
-      [cos, -sin],
-      [sin, cos],
-    ] as MatrixComponents<2, 2>);
+    return new Matrix(matrix.rotation2D(angle));
   }
 
   /**
@@ -304,21 +249,7 @@ export class Matrix<
    * @returns {Matrix<3, 3>} The rotation matrix
    */
   static rotation3D(axis: VectorArg<3>, angle: number): Matrix<3, 3> {
-    const axisAt = resolveVectorAccessor(3, axis);
-    const magnitude = Math.hypot(axisAt(0), axisAt(1), axisAt(2));
-    const [x, y, z] = [
-      axisAt(0) / magnitude,
-      axisAt(1) / magnitude,
-      axisAt(2) / magnitude,
-    ];
-    const cos = Math.cos(angle);
-    const sin = Math.sin(angle);
-    const t = 1 - cos;
-    return new Matrix([
-      [t * x * x + cos, t * x * y - sin * z, t * x * z + sin * y],
-      [t * x * y + sin * z, t * y * y + cos, t * y * z - sin * x],
-      [t * x * z - sin * y, t * y * z + sin * x, t * z * z + cos],
-    ] as MatrixComponents<3, 3>);
+    return new Matrix(matrix.rotation3D(toNumericArg(3, axis), angle));
   }
 
   /**
@@ -345,7 +276,7 @@ export class Matrix<
    * @returns {this} this
    */
   add(...args: MatrixArg<R, C>[]): this {
-    return this.applyOperation((cmp, arg) => cmp + arg, args);
+    return this.applyOperation(matrix.add, args);
   }
 
   /**
@@ -354,7 +285,7 @@ export class Matrix<
    * @returns {this} this
    */
   sub(...args: MatrixArg<R, C>[]): this {
-    return this.applyOperation((cmp, arg) => cmp - arg, args);
+    return this.applyOperation(matrix.sub, args);
   }
 
   /**
@@ -363,7 +294,7 @@ export class Matrix<
    * @returns {this} this
    */
   multiply(...args: MatrixArg<R, C>[]): this {
-    return this.applyOperation((cmp, arg) => cmp * arg, args);
+    return this.applyOperation(matrix.multiply, args);
   }
 
   /**
@@ -372,7 +303,7 @@ export class Matrix<
    * @returns {this} this
    */
   divide(...args: MatrixArg<R, C>[]): this {
-    return this.applyOperation((cmp, arg) => cmp / arg, args);
+    return this.applyOperation(matrix.divide, args);
   }
 
   /**
@@ -381,7 +312,7 @@ export class Matrix<
    * @returns {this} this
    */
   pow(...args: MatrixArg<R, C>[]): this {
-    return this.applyOperation((cmp, arg) => cmp ** arg, args);
+    return this.applyOperation(matrix.pow, args);
   }
 
   /**
@@ -390,7 +321,7 @@ export class Matrix<
    * @returns {this} this
    */
   mod(...args: MatrixArg<R, C>[]): this {
-    return this.applyOperation((cmp, arg) => cmp % arg, args);
+    return this.applyOperation(matrix.mod, args);
   }
 
   /**
@@ -399,7 +330,7 @@ export class Matrix<
    * @returns {this} this
    */
   positiveMod(...args: MatrixArg<R, C>[]): this {
-    return this.applyOperation(positiveMod, args);
+    return this.applyOperation(matrix.positiveMod, args);
   }
 
   /**
@@ -409,7 +340,9 @@ export class Matrix<
    * @returns {this} this
    */
   lerp(t: number, arg: MatrixArg<R, C>): this {
-    return this.applyOperation((cmp, arg) => cmp - (cmp - arg) * t, [arg]);
+    return this.assign(
+      matrix.lerp(toMatrixComponents(this.rows), t, this.operand(arg))
+    );
   }
 
   /**
@@ -418,7 +351,7 @@ export class Matrix<
    * @returns {this} this
    */
   min(arg: MatrixArg<R, C>): this {
-    return this.applyOperation(Math.min, [arg]);
+    return this.applyOperation(matrix.min, [arg]);
   }
 
   /**
@@ -427,7 +360,7 @@ export class Matrix<
    * @returns {this} this
    */
   max(arg: MatrixArg<R, C>): this {
-    return this.applyOperation(Math.max, [arg]);
+    return this.applyOperation(matrix.max, [arg]);
   }
 
   /**
@@ -437,12 +370,13 @@ export class Matrix<
    * @returns {this} this
    */
   clamp(min: MatrixArg<R, C>, max: MatrixArg<R, C>): this {
-    const minAt = this.argAccessor(min);
-    const maxAt = this.argAccessor(max);
-    this.rows = toMatrixComponents(this.rows).map((row, r) =>
-      row.map((n, c) => clamp(n, minAt(r, c), maxAt(r, c)))
-    ) as MatrixComponents<R, C>;
-    return this;
+    return this.assign(
+      matrix.clamp(
+        toMatrixComponents(this.rows),
+        this.operand(min),
+        this.operand(max)
+      )
+    );
   }
 
   /**
@@ -450,9 +384,7 @@ export class Matrix<
    * @returns {number}
    */
   sum(): number {
-    return toMatrixComponents(this.rows)
-      .flat()
-      .reduce((a, b) => a + b);
+    return matrix.sum(toMatrixComponents(this.rows));
   }
 
   /**
@@ -460,10 +392,7 @@ export class Matrix<
    * @returns {this} this
    */
   abs(): this {
-    this.rows = toMatrixComponents(this.rows).map(row =>
-      row.map(Math.abs)
-    ) as MatrixComponents<R, C>;
-    return this;
+    return this.assign(matrix.abs(toMatrixComponents(this.rows)));
   }
 
   /**
@@ -471,10 +400,7 @@ export class Matrix<
    * @returns {this} this
    */
   floor(): this {
-    this.rows = toMatrixComponents(this.rows).map(row =>
-      row.map(Math.floor)
-    ) as MatrixComponents<R, C>;
-    return this;
+    return this.assign(matrix.floor(toMatrixComponents(this.rows)));
   }
 
   /**
@@ -482,10 +408,7 @@ export class Matrix<
    * @returns {this} this
    */
   ceil(): this {
-    this.rows = toMatrixComponents(this.rows).map(row =>
-      row.map(Math.ceil)
-    ) as MatrixComponents<R, C>;
-    return this;
+    return this.assign(matrix.ceil(toMatrixComponents(this.rows)));
   }
 
   /**
@@ -494,11 +417,7 @@ export class Matrix<
    * @returns {this} this
    */
   round(numDigits: number = 0): this {
-    const base = 10 ** numDigits;
-    this.rows = toMatrixComponents(this.rows).map(row =>
-      row.map(cmp => Math.round(cmp * base) / base)
-    ) as MatrixComponents<R, C>;
-    return this;
+    return this.assign(matrix.round(toMatrixComponents(this.rows), numDigits));
   }
 
   /**
@@ -506,7 +425,7 @@ export class Matrix<
    * @returns {number} the value of the smaller cell
    */
   getMin(): number {
-    return Math.min(...toMatrixComponents(this.rows).flat());
+    return matrix.getMin(toMatrixComponents(this.rows));
   }
 
   /**
@@ -514,7 +433,7 @@ export class Matrix<
    * @returns {number} the value of the bigger cell
    */
   getMax(): number {
-    return Math.max(...toMatrixComponents(this.rows).flat());
+    return matrix.getMax(toMatrixComponents(this.rows));
   }
 
   /**
@@ -523,9 +442,7 @@ export class Matrix<
    */
   getSign(): Matrix<R, C> {
     return new Matrix(
-      toMatrixComponents(this.rows).map(row =>
-        row.map(Math.sign)
-      ) as MatrixComponents<R, C>
+      matrix.getSign(toMatrixComponents(this.rows)) as MatrixComponents<R, C>
     );
   }
 
@@ -564,8 +481,7 @@ export class Matrix<
    * @returns {Vector<C>}
    */
   row(index: number): Vector<C> {
-    const rows = toMatrixComponents(this.rows);
-    const row = rows[index] ?? raise(outOfBounds(index, rows.length));
+    const row: AnyComponents = matrix.row(toMatrixComponents(this.rows), index);
     return Vector.create(...row) as unknown as Vector<C>;
   }
 
@@ -575,10 +491,10 @@ export class Matrix<
    * @returns {Vector<R>}
    */
   column(index: number): Vector<R> {
-    const rows = toMatrixComponents(this.rows);
-    const col = rows.map(
-      row => row[index] ?? raise(outOfBounds(index, row.length))
-    ) as AnyComponents;
+    const col: AnyComponents = matrix.column(
+      toMatrixComponents(this.rows),
+      index
+    );
     return Vector.create(...col) as unknown as Vector<R>;
   }
 
@@ -589,16 +505,13 @@ export class Matrix<
    * @returns {this} this
    */
   setRow(index: number, row: Vector<C> | number): this {
-    const rows = toMatrixComponents(this.rows);
-    const target = rows[index] ?? raise(outOfBounds(index, rows.length));
-    const newRow = isNumber(row)
-      ? (new Array(target.length).fill(row) as AnyComponents)
-      : row.toArray();
-    if (newRow.length !== target.length) {
-      throw incompatibleMatrix(rows.length, newRow.length);
-    }
-    this.rows = rows.with(index, newRow) as MatrixComponents<R, C>;
-    return this;
+    return this.assign(
+      matrix.setRow(
+        toMatrixComponents(this.rows),
+        index,
+        isNumber(row) ? row : row.toArray()
+      )
+    );
   }
 
   /**
@@ -608,19 +521,13 @@ export class Matrix<
    * @returns {this} this
    */
   setColumn(index: number, col: Vector<R> | number): this {
-    const rows = toMatrixComponents(this.rows);
-    const newCol = isNumber(col)
-      ? (new Array(rows.length).fill(col) as AnyComponents)
-      : col.toArray();
-    if (newCol.length !== rows.length) {
-      throw incompatibleMatrix(newCol.length, rows[0].length);
-    }
-    this.rows = rows.map((row, r) =>
-      index < 0 || index >= row.length
-        ? raise(outOfBounds(index, row.length))
-        : row.with(index, newCol[r] as number)
-    ) as MatrixComponents<R, C>;
-    return this;
+    return this.assign(
+      matrix.setColumn(
+        toMatrixComponents(this.rows),
+        index,
+        isNumber(col) ? col : col.toArray()
+      )
+    );
   }
 
   /**
@@ -630,9 +537,7 @@ export class Matrix<
    * @returns {number}
    */
   valueOf(row: number, col: number): number {
-    const rows = toMatrixComponents(this.rows);
-    const targetRow = rows[row] ?? raise(outOfBounds(row, rows.length));
-    return targetRow[col] ?? raise(outOfBounds(col, targetRow.length));
+    return matrix.valueAt(toMatrixComponents(this.rows), row, col);
   }
 
   /**
@@ -643,12 +548,12 @@ export class Matrix<
    * @returns {Matrix<R, C>} The new Matrix
    */
   with(row: number, col: number, value: number): Matrix<R, C> {
-    const rows = toMatrixComponents(this.rows);
-    const targetRow = rows[row] ?? raise(outOfBounds(row, rows.length));
     return new Matrix(
-      rows.with(
+      matrix.with(
+        toMatrixComponents(this.rows),
         row,
-        targetRow.with(col, value) as Components<C>
+        col,
+        value
       ) as MatrixComponents<R, C>
     );
   }
@@ -656,11 +561,11 @@ export class Matrix<
   /**
    * Calls array.forEach on the cells of this matrix
    * @param {Function} callback Function to run for each cell
-   * @param {ThisType<unknown>} thisArg Optional this argument
+   * @param {unknown} thisArg Optional this argument
    */
   forEach(
     callback: MatrixCallback<void, MatrixComponents<R, C>>,
-    thisArg?: ThisType<unknown>
+    thisArg?: unknown
   ): void {
     const fn = callback as MatrixCallback<void>;
     const rows = toMatrixComponents(this.rows) as number[][];
@@ -672,11 +577,11 @@ export class Matrix<
   /**
    * Calls array.map on the cells of this matrix
    * @param {Function} mapper Function to run for each cell
-   * @param {ThisType<unknown>} thisArg Optional this argument
+   * @param {unknown} thisArg Optional this argument
    */
   map(
     mapper: MatrixCallback<number, MatrixComponents<R, C>>,
-    thisArg?: ThisType<unknown>
+    thisArg?: unknown
   ): Matrix<R, C> {
     const fn = mapper as MatrixCallback<number>;
     const rows = toMatrixComponents(this.rows) as number[][];
@@ -698,13 +603,14 @@ export class Matrix<
   ): number {
     const fn = reductionFn as MatrixReduceCallback<number>;
     const rows = toMatrixComponents(this.rows);
-    let acc = initialValue;
-    rows.forEach((row, r) =>
-      row.forEach((cmp, c) => {
-        acc = acc == null ? cmp : fn(acc, cmp, r, c, rows);
-      })
+    return rows.reduce(
+      (rowsAcc, row, r) =>
+        row.reduce(
+          (acc, cmp, c) => (!r && !c ? cmp : fn(acc, cmp, r, c, rows)),
+          rowsAcc
+        ),
+      initialValue ?? rows[0][0]
     );
-    return acc as number;
   }
 
   /**
@@ -715,7 +621,8 @@ export class Matrix<
   concatRows<O extends number | undefined>(
     other: Matrix<O, C>
   ): Matrix<AddOpts<R, O>, C> {
-    const rows = toMatrixComponents(this.rows).concat(
+    const rows = matrix.concatRows(
+      toMatrixComponents(this.rows),
       toMatrixComponents(other.rows)
     );
     return new Matrix(rows as MatrixComponents<AddOpts<R, O>, C>);
@@ -729,9 +636,9 @@ export class Matrix<
   concatColumns<O extends number | undefined>(
     other: Matrix<R, O>
   ): Matrix<R, AddOpts<C, O>> {
-    const otherRows = toMatrixComponents(other.rows);
-    const rows = toMatrixComponents(this.rows).map((row, r) =>
-      row.concat(otherRows[r] as AnyComponents)
+    const rows = matrix.concatColumns(
+      toMatrixComponents(this.rows),
+      toMatrixComponents(other.rows)
     );
     return new Matrix(rows as MatrixComponents<R, AddOpts<C, O>>);
   }
@@ -793,16 +700,11 @@ export class Matrix<
    */
   // oxlint-disable-next-line typescript/no-explicit-any
   equals(...other: readonly [Matrix<any, any>] | AnyRows<undefined>): boolean {
-    const rows = toMatrixComponents(this.rows);
     const otherRows =
       other[0] instanceof Matrix
         ? toMatrixComponents(other[0].rows)
         : (other as AnyRows<number | undefined>);
-    return (
-      rows.length === otherRows.length &&
-      rows[0].length === otherRows[0].length &&
-      rows.every((row, r) => row.every((cmp, c) => cmp === otherRows[r]?.[c]))
-    );
+    return matrix.equals(toMatrixComponents(this.rows), otherRows);
   }
 
   /**
@@ -810,8 +712,7 @@ export class Matrix<
    * @returns {boolean}
    */
   isSquare(): boolean {
-    const rows = toMatrixComponents(this.rows);
-    return rows.length === rows[0].length;
+    return matrix.isSquare(toMatrixComponents(this.rows));
   }
 
   /**
@@ -819,12 +720,9 @@ export class Matrix<
    * @returns {Matrix<C, R>} The transposed matrix
    */
   transpose(): Matrix<C, R> {
-    const rows = toMatrixComponents(this.rows);
-    const cols = rows[0].length;
-    const transposed = Array.from({ length: cols }, (_, c) =>
-      rows.map(row => row[c] as number)
+    return new Matrix(
+      matrix.transpose(toMatrixComponents(this.rows)) as MatrixComponents<C, R>
     );
-    return new Matrix(transposed as MatrixComponents<C, R>);
   }
 
   /**
@@ -833,16 +731,9 @@ export class Matrix<
    * @returns {Matrix<R, O>} The resulting matrix product
    */
   product<O extends number | undefined>(other: Matrix<C, O>): Matrix<R, O> {
-    const rows = toMatrixComponents(this.rows);
-    const otherRows = toMatrixComponents(other.rows);
-    const otherCols = otherRows[0].length;
-    const result = rows.map(row =>
-      Array.from({ length: otherCols }, (_, c) =>
-        row.reduce(
-          (acc, cmp, k) => acc + cmp * (otherRows[k]?.[c] as number),
-          0
-        )
-      )
+    const result = matrix.product(
+      toMatrixComponents(this.rows),
+      toMatrixComponents(other.rows)
     );
     return new Matrix(result as MatrixComponents<R, O>);
   }
@@ -853,11 +744,10 @@ export class Matrix<
    * @returns {Vector<R>} The transformed vector
    */
   transform(vector: Vector<C>): Vector<R> {
-    const rows = toMatrixComponents(this.rows);
-    const vectorCmps = vector.toArray() as AnyComponents;
-    const result = rows.map(row =>
-      row.reduce((acc, cmp, k) => acc + cmp * (vectorCmps[k] as number), 0)
-    ) as AnyComponents;
+    const result: AnyComponents = matrix.transform(
+      toMatrixComponents(this.rows),
+      vector.toArray()
+    );
     return Vector.create(...result) as unknown as Vector<R>;
   }
 
@@ -867,11 +757,7 @@ export class Matrix<
    * @returns {number}
    */
   trace(this: Matrix<CapSquareOp<R, C>, CapSquareOp<R, C>>): number {
-    const rows = toMatrixComponents(this.rows);
-    if (rows.length !== rows[0].length || rows.length > SQUARE_OP_CAP) {
-      throw incompatibleMatrix(rows.length, rows[0].length);
-    }
-    return rows.reduce((acc, row, i) => acc + (row[i] as number), 0);
+    return matrix.trace(toMatrixComponents(this.rows));
   }
 
   /**
@@ -880,11 +766,7 @@ export class Matrix<
    * @returns {number}
    */
   determinant(this: Matrix<CapSquareOp<R, C>, CapSquareOp<R, C>>): number {
-    const rows = toMatrixComponents(this.rows);
-    if (rows.length !== rows[0].length || rows.length > SQUARE_OP_CAP) {
-      throw incompatibleMatrix(rows.length, rows[0].length);
-    }
-    return Matrix.determinantOf(rows);
+    return matrix.determinant(toMatrixComponents(this.rows));
   }
 
   /**
@@ -895,27 +777,8 @@ export class Matrix<
   inverse(
     this: Matrix<CapSquareOp<R, C>, CapSquareOp<R, C>>
   ): Matrix<CapSquareOp<R, C>, CapSquareOp<R, C>> {
-    const rows = toMatrixComponents(this.rows);
-    if (rows.length !== rows[0].length || rows.length > SQUARE_OP_CAP) {
-      throw incompatibleMatrix(rows.length, rows[0].length);
-    }
-    const det = Matrix.determinantOf(rows);
-    if (det === 0) throw singularMatrix();
-
-    const cofactors = rows.map((row, r) =>
-      row.map((_, c) => {
-        const minor = rows
-          .filter((_, i) => i !== r)
-          .map(minorRow => minorRow.filter((_, j) => j !== c));
-        const sign = (r + c) % 2 === 0 ? 1 : -1;
-        return sign * Matrix.determinantOf(minor);
-      })
-    );
-    const adjugate = Array.from({ length: rows.length }, (_, r) =>
-      Array.from({ length: rows.length }, (_, c) => cofactors[c]?.[r] as number)
-    );
     return new Matrix(
-      adjugate.map(row => row.map(value => value / det)) as MatrixComponents<
+      matrix.inverse(toMatrixComponents(this.rows)) as MatrixComponents<
         CapSquareOp<R, C>,
         CapSquareOp<R, C>
       >

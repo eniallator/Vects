@@ -19,12 +19,14 @@
     "geometry"
   ],
   "type": "module",
-  "main": "dist/index.js",
-  "types": "dist/index.d.ts",
   "exports": {
-    ".": {
-      "types": "./dist/index.d.ts",
-      "import": "./dist/index.js"
+    "./classes": {
+      "types": "./dist/classes/index.d.ts",
+      "import": "./dist/classes/index.js"
+    },
+    "./functional": {
+      "types": "./dist/functional/index.d.ts",
+      "import": "./dist/functional/index.js"
     }
   },
   "files": [
@@ -34,7 +36,7 @@
   "engines": {
     "node": ">=25.4.0"
   },
-  "packageManager": "pnpm@11.23.0+sha512.f00082e5b283a199b74e079da28d155c008fe232f44c8a06ea7ddfa014ecf719fc362f790ecc67b28106ddac2afb24c49a9a079159da560b2ce7d1e98efd11af",
+  "packageManager": "pnpm@12.29.0",
   "scripts": {
     "test": "vitest run --passWithNoTests",
     "build": "tsc",
@@ -43,28 +45,35 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "findissues": "pnpm typecheck && pnpm lint && pnpm format:check",
-    "bump-and-release": "./scripts/bump-and-release.sh",
-    "release": "./scripts/release.sh",
+    "bump-and-release": "node scripts/bump-and-release.mjs",
+    "release": "node scripts/release.mjs",
     "publint": "publint run",
     "attw": "attw --pack .",
-    "check-output": "./scripts/check-output.sh",
-    "prepublish": "pnpm typecheck && pnpm lint && pnpm format:check && pnpm build && pnpm test && pnpm publint"
+    "check-output": "node scripts/check-output.mjs",
+    "lib-docs": "node scripts/lib-docs.mjs",
+    "postinstall": "pnpm lib-docs",
+    "prepublish": "pnpm typecheck && pnpm lint && pnpm format:check && pnpm build && pnpm test && pnpm publint && pnpm check-output"
   },
+  "claudeLibDocs": [
+    "deep-guards",
+    "niall-utils"
+  ],
   "dependencies": {
-    "deep-guards": "^1.4.0",
-    "niall-utils": "^2.0.1"
+    "deep-guards": "^2.0.0",
+    "niall-utils": "^4.2.0"
   },
   "devDependencies": {
-    "@arethetypeswrong/cli": "^0.18.5",
+    "@arethetypeswrong/cli": "^0.18.6",
     "@ianvs/prettier-plugin-sort-imports": "^4.7.1",
-    "@types/node": "^26.2.0",
-    "@vitest/coverage-v8": "^4.1.11",
-    "happy-dom": "^20.11.6",
-    "oxlint": "^1.79.0",
-    "oxlint-tsgolint": "^7.0.2001",
-    "prettier": "^3.9.6",
-    "publint": "^0.3.24",
+    "@types/node": "^26.6.12",
+    "@vitest/coverage-v8": "^5.1.2",
+    "happy-dom": "^21.0.4",
+    "oxlint": "^1.97.0",
+    "oxlint-tsgolint": "^7.0.2009",
+    "prettier": "^3.10.2",
+    "publint": "^0.3.25",
+    "tar": "^8.1.8",
     "typescript": "^7.0.2",
-    "vitest": "^4.1.11"
+    "vitest": "^5.1.2"
   }
 }

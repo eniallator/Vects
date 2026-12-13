@@ -1,12 +1,9 @@
 import { isArrayOf, isNumber } from "deep-guards";
-import {
-  cartesianToPolar,
-  clamp,
-  polarToCartesian,
-  positiveMod,
-  raise,
-} from "niall-utils";
+import { raise } from "niall-utils/core";
 
+import type { NumericArg } from "../../functional/numericArray.ts";
+import type { ElementwiseOp } from "../../functional/ops.ts";
+import * as vector from "../../functional/vector.ts";
 import { Matrix } from "../Matrix/index.ts";
 import type { AnyRows } from "../Matrix/types.ts";
 import { incompatibleOperation, outOfBounds } from "../tensor/error.ts";
@@ -17,13 +14,7 @@ import type {
   MinSize,
 } from "../tensor/types.ts";
 import { incompatibleVector } from "./error.ts";
-import {
-  isAnyComponents,
-  isSameSize,
-  isSize,
-  resolveVectorAccessor,
-  toAnyComponents,
-} from "./helpers.ts";
+import { isAnyComponents, toAnyComponents, toNumericArg } from "./helpers.ts";
 import type {
   VectorArg,
   VectorCallback,
@@ -37,19 +28,23 @@ export class Vector<N extends number | undefined = undefined> {
     this.cmps = cmps;
   }
 
-  private argAccessor(arg: VectorArg<N>): (i: number) => number {
-    return resolveVectorAccessor(toAnyComponents(this.cmps).length, arg);
+  /** Turns an argument of any accepted kind into what the functional operations take. */
+  private operand(arg: VectorArg<N>): NumericArg {
+    return toNumericArg(toAnyComponents(this.cmps).length, arg);
   }
 
-  private applyOperation(
-    operation: (cmp: number, arg: number) => number,
-    args: VectorArg<N>[]
-  ): this {
-    this.cmps = args.reduce((cmps, arg) => {
-      const argAt = this.argAccessor(arg);
-      return cmps.map((cmp, i) => operation(cmp, argAt(i))) as AnyComponents;
-    }, toAnyComponents(this.cmps)) as Components<N>;
+  private assign(cmps: AnyComponents): this {
+    this.cmps = cmps as Components<N>;
     return this;
+  }
+
+  private applyOperation(operation: ElementwiseOp, args: VectorArg<N>[]): this {
+    return this.assign(
+      args.reduce(
+        (cmps, arg) => operation(cmps, this.operand(arg)),
+        toAnyComponents(this.cmps)
+      )
+    );
   }
 
   /**
@@ -141,11 +136,8 @@ export class Vector<N extends number | undefined = undefined> {
   static parseString(str: string): Vector | undefined {
     const match = /^Vector<\d+>\[(?<cmps>[^\]]+)\]$/.exec(str);
     const cmps = match?.groups?.cmps?.split(",").map(Number);
-    if (isAnyComponents(cmps)) {
-      return new Vector(cmps);
-    } else {
-      return undefined;
-    }
+    if (isAnyComponents(cmps)) return new Vector(cmps);
+    else return undefined;
   }
 
   /**
@@ -171,7 +163,7 @@ export class Vector<N extends number | undefined = undefined> {
    * @returns {this} this
    */
   add(...args: VectorArg<N>[]): this {
-    return this.applyOperation((cmp, arg) => cmp + arg, args);
+    return this.applyOperation(vector.add, args);
   }
 
   /**
@@ -180,7 +172,7 @@ export class Vector<N extends number | undefined = undefined> {
    * @returns {this} this
    */
   sub(...args: VectorArg<N>[]): this {
-    return this.applyOperation((cmp, arg) => cmp - arg, args);
+    return this.applyOperation(vector.sub, args);
   }
 
   /**
@@ -189,7 +181,7 @@ export class Vector<N extends number | undefined = undefined> {
    * @returns {this} this
    */
   multiply(...args: VectorArg<N>[]): this {
-    return this.applyOperation((cmp, arg) => cmp * arg, args);
+    return this.applyOperation(vector.multiply, args);
   }
 
   /**
@@ -198,7 +190,7 @@ export class Vector<N extends number | undefined = undefined> {
    * @returns {this} this
    */
   divide(...args: VectorArg<N>[]): this {
-    return this.applyOperation((cmp, arg) => cmp / arg, args);
+    return this.applyOperation(vector.divide, args);
   }
 
   /**
@@ -207,7 +199,7 @@ export class Vector<N extends number | undefined = undefined> {
    * @returns {this} this
    */
   pow(...args: VectorArg<N>[]): this {
-    return this.applyOperation((cmp, arg) => cmp ** arg, args);
+    return this.applyOperation(vector.pow, args);
   }
 
   /**
@@ -216,7 +208,7 @@ export class Vector<N extends number | undefined = undefined> {
    * @returns {this} this
    */
   mod(...args: VectorArg<N>[]): this {
-    return this.applyOperation((cmp, arg) => cmp % arg, args);
+    return this.applyOperation(vector.mod, args);
   }
 
   /**
@@ -225,7 +217,7 @@ export class Vector<N extends number | undefined = undefined> {
    * @returns {this} this
    */
   positiveMod(...args: VectorArg<N>[]): this {
-    return this.applyOperation(positiveMod, args);
+    return this.applyOperation(vector.positiveMod, args);
   }
 
   /**
@@ -235,7 +227,9 @@ export class Vector<N extends number | undefined = undefined> {
    * @returns {Vector<N>} Interpolated vector
    */
   lerp(t: number, arg: VectorArg<N>): this {
-    return this.applyOperation((cmp, arg) => cmp - (cmp - arg) * t, [arg]);
+    return this.assign(
+      vector.lerp(toAnyComponents(this.cmps), t, this.operand(arg))
+    );
   }
 
   /**
@@ -244,7 +238,7 @@ export class Vector<N extends number | undefined = undefined> {
    * @returns {this} this
    */
   min(arg: VectorArg<N>): this {
-    return this.applyOperation(Math.min, [arg]);
+    return this.applyOperation(vector.min, [arg]);
   }
 
   /**
@@ -253,7 +247,7 @@ export class Vector<N extends number | undefined = undefined> {
    * @returns {this} this
    */
   max(arg: VectorArg<N>): this {
-    return this.applyOperation(Math.max, [arg]);
+    return this.applyOperation(vector.max, [arg]);
   }
 
   /**
@@ -263,12 +257,13 @@ export class Vector<N extends number | undefined = undefined> {
    * @returns {this} this
    */
   clamp(min: VectorArg<N>, max: VectorArg<N>): this {
-    const minAt = this.argAccessor(min);
-    const maxAt = this.argAccessor(max);
-    this.cmps = toAnyComponents(this.cmps).map((n, i) =>
-      clamp(n, minAt(i), maxAt(i))
-    ) as Components<N>;
-    return this;
+    return this.assign(
+      vector.clamp(
+        toAnyComponents(this.cmps),
+        this.operand(min),
+        this.operand(max)
+      )
+    );
   }
 
   /**
@@ -276,7 +271,7 @@ export class Vector<N extends number | undefined = undefined> {
    * @returns {number}
    */
   sum(): number {
-    return toAnyComponents(this.cmps).reduce((cmp, arg) => cmp + arg);
+    return vector.sum(toAnyComponents(this.cmps));
   }
 
   /**
@@ -284,8 +279,7 @@ export class Vector<N extends number | undefined = undefined> {
    * @returns {this} this
    */
   abs(): this {
-    this.cmps = toAnyComponents(this.cmps).map(Math.abs) as Components<N>;
-    return this;
+    return this.assign(vector.abs(toAnyComponents(this.cmps)));
   }
 
   /**
@@ -293,8 +287,7 @@ export class Vector<N extends number | undefined = undefined> {
    * @returns {this} this
    */
   floor(): this {
-    this.cmps = toAnyComponents(this.cmps).map(Math.floor) as Components<N>;
-    return this;
+    return this.assign(vector.floor(toAnyComponents(this.cmps)));
   }
 
   /**
@@ -302,8 +295,7 @@ export class Vector<N extends number | undefined = undefined> {
    * @returns {this} this
    */
   ceil(): this {
-    this.cmps = toAnyComponents(this.cmps).map(Math.ceil) as Components<N>;
-    return this;
+    return this.assign(vector.ceil(toAnyComponents(this.cmps)));
   }
 
   /**
@@ -312,10 +304,7 @@ export class Vector<N extends number | undefined = undefined> {
    * @returns {this} this
    */
   round(numDigits: number = 0): this {
-    const cmps = toAnyComponents(this.cmps);
-    const base = 10 ** numDigits;
-    this.cmps = cmps.map(cmp => Math.round(cmp * base) / base) as Components<N>;
-    return this;
+    return this.assign(vector.round(toAnyComponents(this.cmps), numDigits));
   }
 
   /**
@@ -323,7 +312,7 @@ export class Vector<N extends number | undefined = undefined> {
    * @returns {number} the value of the smaller component
    */
   getMin(): number {
-    return Math.min(...toAnyComponents(this.cmps));
+    return vector.getMin(toAnyComponents(this.cmps));
   }
 
   /**
@@ -331,7 +320,7 @@ export class Vector<N extends number | undefined = undefined> {
    * @returns {number} the value of the bigger component
    */
   getMax(): number {
-    return Math.max(...toAnyComponents(this.cmps));
+    return vector.getMax(toAnyComponents(this.cmps));
   }
 
   /**
@@ -339,8 +328,9 @@ export class Vector<N extends number | undefined = undefined> {
    * @returns {Vector<N>} The signs of this vector where the component will be 1 if >= 0, otherwise -1
    */
   getSign(): Vector<N> {
-    const cmps = toAnyComponents(this.cmps);
-    return new Vector(cmps.map(Math.sign) as Components<N>);
+    return new Vector(
+      vector.getSign(toAnyComponents(this.cmps)) as Components<N>
+    );
   }
 
   /**
@@ -349,9 +339,7 @@ export class Vector<N extends number | undefined = undefined> {
    * @returns {number} Dot product
    */
   dot(arg: VectorArg<N>): number {
-    const cmps = toAnyComponents(this.cmps);
-    const argAt = this.argAccessor(arg);
-    return cmps.reduce((acc, cmp, i) => acc + cmp * argAt(i), 0);
+    return vector.dot(toAnyComponents(this.cmps), this.operand(arg));
   }
 
   /**
@@ -376,7 +364,7 @@ export class Vector<N extends number | undefined = undefined> {
    * @returns {number} Squared magnitude of this vector
    */
   getSquaredMagnitude(): number {
-    return toAnyComponents(this.cmps).reduce((acc, cmp) => acc + cmp ** 2, 0);
+    return vector.getSquaredMagnitude(toAnyComponents(this.cmps));
   }
 
   /**
@@ -384,7 +372,7 @@ export class Vector<N extends number | undefined = undefined> {
    * @returns {number} Magnitude of this vector
    */
   getMagnitude(): number {
-    return Math.hypot(...toAnyComponents(this.cmps));
+    return vector.getMagnitude(toAnyComponents(this.cmps));
   }
 
   /**
@@ -393,9 +381,7 @@ export class Vector<N extends number | undefined = undefined> {
    * @returns {number} squared magnitude
    */
   sqrDistTo(arg: VectorArg<N>): number {
-    const cmps = toAnyComponents(this.cmps);
-    const argAt = this.argAccessor(arg);
-    return cmps.reduce((acc, cmp, i) => acc + (cmp - argAt(i)) ** 2, 0);
+    return vector.sqrDistTo(toAnyComponents(this.cmps), this.operand(arg));
   }
 
   /**
@@ -404,9 +390,7 @@ export class Vector<N extends number | undefined = undefined> {
    * @returns {number} magnitude
    */
   distTo(arg: VectorArg<N>): number {
-    const argAt = this.argAccessor(arg);
-    const cmps = toAnyComponents(this.cmps);
-    return Math.hypot(...cmps.map((cmp, i) => cmp - argAt(i)));
+    return vector.distTo(toAnyComponents(this.cmps), this.operand(arg));
   }
 
   /**
@@ -415,10 +399,9 @@ export class Vector<N extends number | undefined = undefined> {
    * @returns {this} this
    */
   setMagnitude(magnitude: number): this {
-    const cmps = toAnyComponents(this.cmps);
-    const magRatio = magnitude / Math.hypot(...cmps);
-    this.cmps = cmps.map(cmp => cmp * magRatio) as Components<N>;
-    return this;
+    return this.assign(
+      vector.setMagnitude(toAnyComponents(this.cmps), magnitude)
+    );
   }
 
   /**
@@ -426,9 +409,9 @@ export class Vector<N extends number | undefined = undefined> {
    * @returns {Vector<N>} Normalised vector
    */
   getNorm(): Vector<N> {
-    const cmps = toAnyComponents(this.cmps);
-    const mag = Math.hypot(...cmps);
-    return new Vector(cmps.map(cmp => cmp / mag) as Components<N>);
+    return new Vector(
+      vector.normalise(toAnyComponents(this.cmps)) as Components<N>
+    );
   }
 
   /**
@@ -436,10 +419,7 @@ export class Vector<N extends number | undefined = undefined> {
    * @returns {this} this
    */
   normalise(): this {
-    const cmps = toAnyComponents(this.cmps);
-    const mag = Math.hypot(...cmps);
-    this.cmps = cmps.map(cmp => cmp / mag) as Components<N>;
-    return this;
+    return this.assign(vector.normalise(toAnyComponents(this.cmps)));
   }
 
   /**
@@ -448,9 +428,7 @@ export class Vector<N extends number | undefined = undefined> {
    * @returns {number} Angle between -PI and +PI
    */
   getAngle(this: Vector<2>): number {
-    return isSize(2)(this.cmps)
-      ? Math.atan2(this.cmps[1], this.cmps[0])
-      : raise(incompatibleOperation(2));
+    return vector.getAngle(this.cmps);
   }
 
   /**
@@ -460,13 +438,8 @@ export class Vector<N extends number | undefined = undefined> {
    * @returns {this} this
    */
   setAngle(this: Vector<2>, angle: number): Vector<2> {
-    if (isSize(2)(this.cmps)) {
-      this.cmps = polarToCartesian(Math.hypot(...this.cmps), angle);
-
-      return this;
-    } else {
-      throw incompatibleOperation(2);
-    }
+    this.cmps = vector.setAngle(this.cmps, angle);
+    return this;
   }
 
   /**
@@ -477,23 +450,8 @@ export class Vector<N extends number | undefined = undefined> {
    * @returns {this} this
    */
   rotate(this: Vector<2>, pivot: Vector<2>, angle: number): Vector<2> {
-    if (isSize(2)(this.cmps)) {
-      if (isSameSize(this, pivot)) {
-        const [x, y] = this.cmps;
-        const [px, py] = pivot.cmps;
-
-        const [magDiff, angleDiff] = cartesianToPolar(x - px, y - py);
-        const [ox, oy] = polarToCartesian(magDiff, angleDiff + angle);
-
-        this.cmps = [ox + px, oy + py];
-
-        return this;
-      } else {
-        throw incompatibleVector(pivot.cmps.length);
-      }
-    } else {
-      throw incompatibleOperation(2);
-    }
+    this.cmps = vector.rotate(this.cmps, pivot.cmps, angle);
+    return this;
   }
 
   /**
@@ -503,22 +461,7 @@ export class Vector<N extends number | undefined = undefined> {
    * @returns {Vector<3>} The resulting cross product vector of this and the other vector
    */
   crossProduct(this: Vector<3>, other: Vector<3>): Vector<3> {
-    if (isSize(3)(this.cmps)) {
-      if (isSameSize(this, other)) {
-        const [ax, ay, az] = this.cmps;
-        const [bx, by, bz] = other.cmps;
-
-        return new Vector([
-          ay * bz - az * by,
-          az * bx - ax * bz,
-          ax * by - ay * bx,
-        ]);
-      } else {
-        throw incompatibleVector(other.cmps.length);
-      }
-    } else {
-      throw incompatibleOperation(3);
-    }
+    return new Vector(vector.crossProduct(this.cmps, other.cmps));
   }
 
   /**
@@ -585,11 +528,11 @@ export class Vector<N extends number | undefined = undefined> {
   /**
    * Calls array.forEach on the components of this vector
    * @param {Function} callback Function to run for each component
-   * @param {ThisType<unknown>} thisArg Optional this argument
+   * @param {unknown} thisArg Optional this argument
    */
   forEach(
     callback: VectorCallback<number, Components<N>>,
-    thisArg?: ThisType<unknown>
+    thisArg?: unknown
   ): void {
     const fn = callback as VectorCallback<number>;
     toAnyComponents(this.cmps).forEach(fn, thisArg);
@@ -598,11 +541,11 @@ export class Vector<N extends number | undefined = undefined> {
   /**
    * Calls array.map on the components of this vector
    * @param {Function} mapper Function to run for each component
-   * @param {ThisType<unknown>} thisArg Optional this argument
+   * @param {unknown} thisArg Optional this argument
    */
   map(
     mapper: VectorCallback<number, Components<N>>,
-    thisArg?: ThisType<unknown>
+    thisArg?: unknown
   ): Vector<N> {
     const fn = mapper as VectorCallback<number>;
     const cmps = toAnyComponents(this.cmps);
@@ -632,7 +575,10 @@ export class Vector<N extends number | undefined = undefined> {
   concat<O extends number | undefined>(
     other: Vector<O>
   ): Vector<AddOpts<N, O>> {
-    const cmps = toAnyComponents(this.cmps).concat(toAnyComponents(other.cmps));
+    const cmps = vector.concat(
+      toAnyComponents(this.cmps),
+      toAnyComponents(other.cmps)
+    );
     return new Vector(cmps as Components<AddOpts<N, O>>);
   }
 
@@ -680,8 +626,9 @@ export class Vector<N extends number | undefined = undefined> {
    * @returns {Vector<N>} The new Vector
    */
   with(index: number, value: number): Vector<N> {
-    const cmps = toAnyComponents(this.cmps);
-    return new Vector(cmps.with(index, value) as Components<N>);
+    return new Vector(
+      vector.with(toAnyComponents(this.cmps), index, value) as Components<N>
+    );
   }
 
   /**
@@ -700,14 +647,10 @@ export class Vector<N extends number | undefined = undefined> {
    */
   // oxlint-disable-next-line typescript/no-explicit-any
   equals(...other: readonly [Vector<any>] | AnyComponents): boolean {
-    const cmps = toAnyComponents(this.cmps);
-    const otherCmps = isNumber(other[0])
+    const otherCmps = isAnyComponents(other)
       ? other
       : toAnyComponents(other[0].cmps);
-    return (
-      cmps.length === otherCmps.length &&
-      cmps.every((_, i) => cmps[i] === otherCmps[i])
-    );
+    return vector.equals(toAnyComponents(this.cmps), otherCmps);
   }
 
   /** Checks if this vector is within the given bounds, where the position is inclusive
@@ -718,10 +661,11 @@ export class Vector<N extends number | undefined = undefined> {
    * @returns if this vector is within the given bounds
    */
   inBounds(dimensions: VectorArg<N>, positions: VectorArg<N> = 0): boolean {
-    const cmps = toAnyComponents(this.cmps);
-    const dimAt = this.argAccessor(dimensions);
-    const posAt = this.argAccessor(positions);
-    return cmps.every((cmp, i) => cmp >= posAt(i) && cmp < posAt(i) + dimAt(i));
+    return vector.inBounds(
+      toAnyComponents(this.cmps),
+      this.operand(dimensions),
+      this.operand(positions)
+    );
   }
 
   /**
@@ -730,11 +674,10 @@ export class Vector<N extends number | undefined = undefined> {
    * @returns {Vector<O>} The transformed vector
    */
   transform<O extends number | undefined>(matrix: Matrix<N, O>): Vector<O> {
-    const cmps = toAnyComponents(this.cmps);
-    const cols = matrix.columnSize();
-    const result = Array.from({ length: cols }, (_, j) =>
-      cmps.reduce((acc, cmp, i) => acc + cmp * matrix.valueOf(i, j), 0)
-    ) as AnyComponents;
+    const result: AnyComponents = vector.transform(
+      toAnyComponents(this.cmps),
+      matrix.toArray()
+    );
     return Vector.create(...result) as unknown as Vector<O>;
   }
 
@@ -744,9 +687,10 @@ export class Vector<N extends number | undefined = undefined> {
    * @returns {Matrix<N, M>} The resulting outer product matrix
    */
   outer<M extends number | undefined>(other: Vector<M>): Matrix<N, M> {
-    const cmps = toAnyComponents(this.cmps);
-    const otherCmps = other.toArray() as AnyComponents;
-    const rows = cmps.map(a => otherCmps.map(b => a * b)) as AnyRows<undefined>;
+    const rows = vector.outer(
+      toAnyComponents(this.cmps),
+      other.toArray()
+    ) as AnyRows<undefined>;
     return Matrix.create(...rows) as unknown as Matrix<N, M>;
   }
 
