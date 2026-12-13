@@ -5,6 +5,14 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.0.1] - 2026-12-13
+
+### Fixed
+
+- The functional operations keep a tagged array's type. Anything added to an array type, such as a
+  niall-utils `Tagged` brand, is now kept in the result (`SameShape` and `SameMatrixShape`, and so every
+  operation that returns the kind of array it was given), where before it was dropped
+
 ## [2.0.0] - 2026-12-13
 
 ### Added

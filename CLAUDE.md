@@ -4,7 +4,7 @@
 
 Don't rely on memory for what the project's own libraries export. Read it from the generated reference instead:
 
-- `.claude/lib-docs/<package>.md` - one file per library: version, import paths, and every type declaration (signatures and doc comments). Generated from the installed `node_modules` by `scripts/lib-docs.mjs`, run on `pnpm install` (`postinstall`), or on demand with `pnpm lib-docs`. Gitignored. Packages with scoped names use `__` in place of `/`.
+- `.claude/lib-docs/<package>.md` - one file per library: version, import paths, and every type declaration (signatures and doc comments). Generated from the installed `node_modules` by `scripts/lib-docs.mjs`, run on demand with `pnpm lib-docs`. Gitignored. Packages with scoped names use `__` in place of `/`.
 - The allowlist is the `claudeLibDocs` array in `package.json`. Add a dependency's name there to get it documented.
 - `node_modules/<package>/README.md` has usage prose and examples. READMEs can be wrong or stale; the declarations are the source of truth.
 - If `.claude/lib-docs/` is missing or looks out of date, run `pnpm lib-docs` first.
