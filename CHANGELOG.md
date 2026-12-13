@@ -5,6 +5,43 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.0.0] - 2026-12-13
+
+### Added
+
+- `vectyped/functional`: a functional, pipeable API over plain numeric arrays, exported as the `vector` and
+  `matrix` namespaces. Any numeric array is a vector (plain arrays, readonly arrays, tuples and every
+  non-BigInt typed array), a list of numeric arrays is a matrix, nothing is mutated, and a result keeps the
+  kind of array it was given (each row keeps its own kind in a matrix). Every operation takes its operands
+  data-first or data-last, so it works inside niall-utils' `pipe`
+- `vector` operations: `add`, `sub`, `multiply`, `divide`, `pow`, `mod`, `positiveMod`, `min`, `max`,
+  `clamp`, `lerp`, `sum`, `dot`, `getSquaredMagnitude`, `getMagnitude`, `normalise`, `setMagnitude`,
+  `sqrDistTo`, `distTo`, `abs`, `floor`, `ceil`, `getSign`, `getMin`, `getMax`, `round`, `getAngle`,
+  `setAngle`, `rotate`, `crossProduct`, `with`, `concat`, `equals`, `inBounds`, `transform` and `outer`
+- `matrix` operations: the element-wise operations above applied cell-wise, plus `sum`, `getMin`, `getMax`,
+  `rowSize`, `columnSize`, `isSquare`, `row`, `column`, `setRow`, `setColumn`, `valueAt`, `with`,
+  `concatRows`, `concatColumns`, `equals`, `transpose`, `product`, `transform`, `trace`, `determinant` and
+  `inverse` (square matrices up to 4x4), and the constructors `fill`, `zero`, `one`, `identity`,
+  `randomNormalised`, `fromVector`, `rotation2D`, `rotation3D` and `rotationInPlane`
+- Result sizes are tracked in the types: array and matrix literals are inferred as tuples without
+  `as const`, computed sizes (`concat`, `transform`, `outer`, `transpose`, `product`, `identity`, ...) are
+  computed in the type, and operations reject operands of a size the compiler can see does not fit
+- `isNumericArray` and `isNumericMatrix` guards, and the `NumericArray`, `NumericMatrix`, `NumericArg`,
+  `MatrixArg`, `SameShape`, `SameMatrixShape`, `ElementwiseOp`, `MatrixElementwiseOp` and `MeasureOp` types
+
+### Changed
+
+- **Breaking:** the package no longer has a root export. The classes moved to `vectyped/classes`, so
+  `import { Vector } from "vectyped"` becomes `import { Vector } from "vectyped/classes"`
+- `Vector` and `Matrix` now delegate to the functional operations, so the two APIs behave identically. This
+  changes a few error cases:
+  - `Vector.with` with a bad index throws `OutOfBounds` instead of the built-in `RangeError`
+  - A flat matrix operand whose length is neither the row nor the column count throws `IncompatibleVector`
+    (it used to produce `NaN`s)
+  - `Matrix.product`, `Matrix.concatRows` and `Matrix.concatColumns` throw `IncompatibleMatrix` on
+    mismatched shapes
+  - `Vector.transform` throws `IncompatibleMatrix` when the matrix row count differs
+
 ## [1.2.1] - 2026-08-24
 
 ### Fixed
