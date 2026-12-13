@@ -1,4 +1,4 @@
-import { tuple, type FillTuple } from "niall-utils";
+import { tuple, unsafeTag, type FillTuple, type Tagged } from "niall-utils";
 import { describe, expect, expectTypeOf, it } from "vitest";
 
 import { IncompatibleVector } from "../classes/Vector/error.ts";
@@ -83,6 +83,21 @@ describe("mapNumeric", () => {
     const typed = mapNumeric(new Float32Array([1]), value => value);
     expect(Array.from(typed)).toEqual([1]);
     expectTypeOf(typed).toEqualTypeOf<Float32Array<ArrayBuffer>>();
+  });
+
+  it("keeps a tag on plain arrays, tuples and typed arrays", () => {
+    type Plain = Tagged<number[], "Plain">;
+    type Pair = Tagged<[number, number], "Pair">;
+    type Typed = Tagged<Float32Array<ArrayBuffer>, "Typed">;
+
+    const plain = unsafeTag<Plain>()([1, 2]);
+    expectTypeOf(mapNumeric(plain, value => value)).toEqualTypeOf<Plain>();
+
+    const pair = unsafeTag<Pair>()([1, 2]);
+    expectTypeOf(mapNumeric(pair, value => value)).toEqualTypeOf<Pair>();
+
+    const typed = unsafeTag<Typed>()(new Float32Array(1));
+    expectTypeOf(mapNumeric(typed, value => value)).toEqualTypeOf<Typed>();
   });
 });
 

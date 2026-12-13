@@ -51,7 +51,6 @@
     "attw": "attw --pack .",
     "check-output": "node scripts/check-output.mjs",
     "lib-docs": "node scripts/lib-docs.mjs",
-    "postinstall": "pnpm lib-docs",
     "prepublish": "pnpm typecheck && pnpm lint && pnpm format:check && pnpm build && pnpm test && pnpm publint && pnpm check-output"
   },
   "claudeLibDocs": [
